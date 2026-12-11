@@ -1,0 +1,76 @@
+package main
+
+import "fmt"
+
+type Expr interface {
+	exprNode()
+}
+
+type Variable struct {
+	Name string
+}
+
+type Abstraction struct {
+	Param string
+	Body  Expr
+}
+
+type Application struct {
+	Left  Expr
+	Right Expr
+}
+
+func (Variable) exprNode()    {}
+func (Abstraction) exprNode() {}
+func (Application) exprNode() {}
+
+func String(expr Expr) string {
+	switch e := expr.(type) {
+	case Variable:
+		return e.Name
+
+	case Abstraction:
+		return "λ" + e.Param + "." + String(e.Body)
+
+	case Application:
+		return "(" + String(e.Left) + ") (" + String(e.Right) + ")"
+	}
+
+	return ""
+}
+
+type TokenType int
+
+const (
+	Lambda TokenType = iota
+	Dot
+	Lparen
+	Rparen
+	Ident
+	Eof
+	Illegal
+)
+
+type Token struct {
+	Type    TokenType
+	Literal string
+}
+
+func main() {
+	input := `(\x. x) (\y. y)`
+
+	lexer := NewLexer(input)
+	parser := NewParser(lexer)
+
+	expr := parser.parseExpression()
+
+	if len(parser.Errors()) > 0 {
+		panic(parser.Errors())
+	}
+
+	if expr == nil {
+		panic("failed to parse expression")
+	}
+
+	fmt.Println(String(expr))
+}
