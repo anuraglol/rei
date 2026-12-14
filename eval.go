@@ -6,6 +6,7 @@ func Subsitute(exp Expr, vari Variable, replacement Expr) Expr {
 		if e.Name == vari.Name {
 			return replacement
 		}
+		return e
 
 	case Application:
 		return Application{
@@ -16,6 +17,24 @@ func Subsitute(exp Expr, vari Variable, replacement Expr) Expr {
 	case Abstraction:
 		if e.Param == vari.Name {
 			return e
+		}
+
+		freeVars := EvalFreeVariables(replacement)
+
+		if _, exists := freeVars[e.Param]; exists {
+			avoid := EvalFreeVariables(e.Body)
+
+			for name := range EvalFreeVariables(replacement) {
+				avoid[name] = struct{}{}
+			}
+
+			avoid[vari.Name] = struct{}{}
+			avoid[e.Param] = struct{}{}
+
+			newName := FreshVariable(avoid)
+
+			renamed := AlphaConversion(e, e.Param, newName)
+			e = renamed.(Abstraction)
 		}
 
 		return Abstraction{
@@ -74,11 +93,83 @@ func Reduce(expr Expr) (Expr, bool) {
 }
 
 func Eval(exp Expr) Expr {
-	expr, ok := Reduce(exp)
+	expr := exp
 
-	for !ok {
-		expr, ok = Reduce(expr)
+	for {
+		next, reduced := Reduce(expr)
+
+		if !reduced {
+			return expr
+		}
+
+		expr = next
+	}
+}
+
+func EvalFreeVariables(expr Expr) map[string]struct{} {
+	set := map[string]struct{}{}
+
+	switch e := expr.(type) {
+	case Variable:
+		set[e.Name] = struct{}{}
+
+	case Application:
+		left := EvalFreeVariables(e.Left)
+		right := EvalFreeVariables(e.Right)
+
+		for name := range left {
+			set[name] = struct{}{}
+		}
+
+		for name := range right {
+			set[name] = struct{}{}
+		}
+
+	case Abstraction:
+		set = EvalFreeVariables(e.Body)
+		delete(set, e.Param)
 	}
 
-	return expr
+	return set
+}
+
+func RenameBoundOccurrences(expr Expr, oldName string, newName string) Expr {
+	switch e := expr.(type) {
+	case Variable:
+		if e.Name == oldName {
+			return Variable{Name: newName}
+		}
+		return e
+
+	case Application:
+		return Application{
+			Left:  RenameBoundOccurrences(e.Left, oldName, newName),
+			Right: RenameBoundOccurrences(e.Right, oldName, newName),
+		}
+
+	case Abstraction:
+		if e.Param == oldName {
+			return e
+		}
+
+		return Abstraction{
+			Param: e.Param,
+			Body:  RenameBoundOccurrences(e.Body, oldName, newName),
+		}
+	}
+
+	return nil
+}
+
+func AlphaConversion(expr Expr, oldName string, newName string) Expr {
+	abs, ok := expr.(Abstraction)
+
+	if !ok || abs.Param != oldName {
+		return expr
+	}
+
+	return Abstraction{
+		Param: newName,
+		Body:  RenameBoundOccurrences(abs.Body, oldName, newName),
+	}
 }

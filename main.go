@@ -56,6 +56,19 @@ type Token struct {
 	Literal string
 }
 
+var freshCounter int
+
+func FreshVariable(avoid map[string]struct{}) string {
+	for {
+		name := fmt.Sprintf("v%d", freshCounter)
+		freshCounter++
+
+		if _, exists := avoid[name]; !exists {
+			return name
+		}
+	}
+}
+
 func main() {
 	input := `(\x. x) (\y. y)`
 
