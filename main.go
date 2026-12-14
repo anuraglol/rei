@@ -24,16 +24,16 @@ func (Variable) exprNode()    {}
 func (Abstraction) exprNode() {}
 func (Application) exprNode() {}
 
-func String(expr Expr) string {
+func ExprToString(expr Expr) string {
 	switch e := expr.(type) {
 	case Variable:
 		return e.Name
 
 	case Abstraction:
-		return "λ" + e.Param + "." + String(e.Body)
+		return "λ" + e.Param + "." + ExprToString(e.Body)
 
 	case Application:
-		return "(" + String(e.Left) + ") (" + String(e.Right) + ")"
+		return "(" + ExprToString(e.Left) + ") (" + ExprToString(e.Right) + ")"
 	}
 
 	return ""
@@ -72,5 +72,10 @@ func main() {
 		panic("failed to parse expression")
 	}
 
-	fmt.Println(String(expr))
+	fmt.Println("now printing expr as string")
+	fmt.Println(ExprToString(expr))
+
+	res := Eval(expr)
+	fmt.Println("now printing evaluated expr")
+	fmt.Println(ExprToString(res))
 }
