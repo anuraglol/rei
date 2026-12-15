@@ -173,3 +173,60 @@ func AlphaConversion(expr Expr, oldName string, newName string) Expr {
 		Body:  RenameBoundOccurrences(abs.Body, oldName, newName),
 	}
 }
+
+func Resolve(expr Expr, assignments map[string]string) Expr {
+	return resolveExpr(expr, assignments, map[string]struct{}{}, map[string]struct{}{})
+}
+
+func resolveExpr(expr Expr, assignments map[string]string, bound map[string]struct{}, resolving map[string]struct{}) Expr {
+	switch e := expr.(type) {
+	case Variable:
+		if _, isBound := bound[e.Name]; isBound {
+			return e
+		}
+
+		val, ok := assignments[e.Name]
+		if !ok {
+			return e
+		}
+
+		if _, inProgress := resolving[e.Name]; inProgress {
+			return e
+		}
+
+		lexer := NewLexer(val)
+		parser := NewParser(lexer)
+		parsed := parser.parseExpression()
+		if parsed == nil || len(parser.Errors()) > 0 {
+			return e
+		}
+
+		newResolving := map[string]struct{}{}
+		for k, v := range resolving {
+			newResolving[k] = v
+		}
+		newResolving[e.Name] = struct{}{}
+
+		return resolveExpr(parsed, assignments, map[string]struct{}{}, newResolving)
+
+	case Application:
+		return Application{
+			Left:  resolveExpr(e.Left, assignments, bound, resolving),
+			Right: resolveExpr(e.Right, assignments, bound, resolving),
+		}
+
+	case Abstraction:
+		newBound := map[string]struct{}{}
+		for k, v := range bound {
+			newBound[k] = v
+		}
+		newBound[e.Param] = struct{}{}
+
+		return Abstraction{
+			Param: e.Param,
+			Body:  resolveExpr(e.Body, assignments, newBound, resolving),
+		}
+	}
+
+	return expr
+}

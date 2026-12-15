@@ -1,77 +1,13 @@
 package main
 
-import "fmt"
-
-type Expr interface {
-	exprNode()
-}
-
-type Variable struct {
-	Name string
-}
-
-type Abstraction struct {
-	Param string
-	Body  Expr
-}
-
-type Application struct {
-	Left  Expr
-	Right Expr
-}
-
-func (Variable) exprNode()    {}
-func (Abstraction) exprNode() {}
-func (Application) exprNode() {}
-
-func ExprToString(expr Expr) string {
-	switch e := expr.(type) {
-	case Variable:
-		return e.Name
-
-	case Abstraction:
-		return "λ" + e.Param + "." + ExprToString(e.Body)
-
-	case Application:
-		return "(" + ExprToString(e.Left) + ") (" + ExprToString(e.Right) + ")"
-	}
-
-	return ""
-}
-
-type TokenType int
-
-const (
-	Lambda TokenType = iota
-	Dot
-	Lparen
-	Rparen
-	Ident
-	Eof
-	Illegal
+import (
+	"bufio"
+	"fmt"
+	"os"
+	"strings"
 )
 
-type Token struct {
-	Type    TokenType
-	Literal string
-}
-
-var freshCounter int
-
-func FreshVariable(avoid map[string]struct{}) string {
-	for {
-		name := fmt.Sprintf("v%d", freshCounter)
-		freshCounter++
-
-		if _, exists := avoid[name]; !exists {
-			return name
-		}
-	}
-}
-
-func main() {
-	input := `(\x. x) (\y. y)`
-
+func ProcessExpr(input string, assignments map[string]string) {
 	lexer := NewLexer(input)
 	parser := NewParser(lexer)
 
@@ -85,10 +21,50 @@ func main() {
 		panic("failed to parse expression")
 	}
 
-	fmt.Println("now printing expr as string")
-	fmt.Println(ExprToString(expr))
-
-	res := Eval(expr)
-	fmt.Println("now printing evaluated expr")
+	resolved := Resolve(expr, assignments)
+	res := Eval(resolved)
 	fmt.Println(ExprToString(res))
+}
+
+func main() {
+	scanner := bufio.NewScanner(os.Stdin)
+	fmt.Println("Welcome to the REPL! Type 'help' or 'exit'.")
+
+	assignments := map[string]string{}
+
+	for {
+		fmt.Print("> ")
+
+		if !scanner.Scan() {
+			break
+		}
+
+		line := strings.TrimSpace(scanner.Text())
+		if line == "" {
+			continue
+		}
+		parts := strings.Fields(line)
+		cmd := strings.ToLower(parts[0])
+
+		switch cmd {
+		case "help":
+			fmt.Println("type the expression you want evaluated directly, or press `exit`, `q` to quit")
+		case "exit", "quit", "q":
+			fmt.Println("Goodbye!")
+			return
+		default:
+			if strings.Contains(line, "=") {
+				ident, expr, isAssignment := strings.Cut(line, "=")
+				ident, expr = strings.TrimSpace(ident), strings.TrimSpace(expr)
+
+				if isAssignment {
+					assignments[ident] = expr
+					ProcessExpr(expr, assignments)
+				}
+			} else {
+				ProcessExpr(line, assignments)
+			}
+		}
+	}
+
 }
